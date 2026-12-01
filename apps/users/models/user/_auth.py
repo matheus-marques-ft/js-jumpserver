@@ -39,12 +39,18 @@ class MFAMixin:
 
     @property
     def mfa_enabled(self):
+        # Conta de serviço não usa MFA
+        if getattr(self, 'is_service_account', False):
+            return False
         if self.mfa_force_enabled:
             return True
         return self.mfa_level > 0
 
     @property
     def mfa_force_enabled(self):
+        # Conta de serviço não usa MFA
+        if getattr(self, 'is_service_account', False):
+            return False
         force_level = settings.SECURITY_MFA_AUTH
         # 1 All users
         if force_level in [True, 1]:
@@ -220,6 +226,9 @@ class AuthMixin:
 
     @property
     def date_password_expired(self):
+        # Senha sem expiração ou sem data de última alteração: retorna None
+        if not self.expire_password or not self.date_password_last_updated:
+            return None
         if self.is_org_admin:
             interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN
         else:
@@ -231,18 +240,23 @@ class AuthMixin:
 
     @property
     def password_expired_remain_days(self):
-        date_remain = self.date_password_expired - timezone.now()
+        date_expired = self.date_password_expired
+        if date_expired is None:
+            return None
+        date_remain = date_expired - timezone.now()
         return date_remain.days
 
     @property
     def password_has_expired(self):
-        if self.is_local and self.password_expired_remain_days < 0:
+        remain_days = self.password_expired_remain_days
+        if self.is_local and remain_days is not None and remain_days < 0:
             return True
         return False
 
     @property
     def password_will_expired(self):
-        if self.is_local and 0 <= self.password_expired_remain_days < 5:
+        remain_days = self.password_expired_remain_days
+        if self.is_local and remain_days is not None and 0 <= remain_days < 5:
             return True
         return False
 

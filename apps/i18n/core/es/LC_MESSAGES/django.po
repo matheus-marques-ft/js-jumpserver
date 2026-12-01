@@ -12684,6 +12684,18 @@ msgstr "Cuenta de correo electrónico"
 msgid "Is service account"
 msgstr "Cuenta de servicio"
 
+#: users/serializers/user.py
+msgid "Account expires"
+msgstr "La cuenta expira"
+
+#: users/serializers/user.py
+msgid "Password expires"
+msgstr "La contraseña expira"
+
+#: users/serializers/user.py
+msgid "Service access key"
+msgstr "Clave de acceso de la cuenta de servicio"
+
 #: users/models/user/__init__.py:84
 msgid "Avatar"
 msgstr "Avatar"
@@ -14400,3 +14412,15 @@ msgstr "Tiene secreto MFA"
 
 #~ msgid "Closed"
 #~ msgstr "Cerrado"
+
+#: users/serializers/user.py
+msgid "System account"
+msgstr "Cuenta del sistema"
+
+#: users/serializers/user.py
+msgid "System accounts cannot be modified."
+msgstr "Las cuentas del sistema no se pueden modificar."
+
+#: users/serializers/user.py
+msgid "System accounts cannot be deleted."
+msgstr "Las cuentas del sistema no se pueden eliminar."

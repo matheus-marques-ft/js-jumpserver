@@ -33,8 +33,6 @@ class OrgRoleMixin:
 
         if role:
             role_id = role.id
-        elif user.is_service_account:
-            role_id = BuiltinRole.system_component.id
         else:
             role_id = BuiltinRole.org_user.id
 

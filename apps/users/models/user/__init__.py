@@ -110,6 +110,8 @@ class User(
         db_index=True,
         verbose_name=_("Date expired"),
     )
+    expire_account = models.BooleanField(default=True, verbose_name=_("Account expires"))
+    expire_password = models.BooleanField(default=True, verbose_name=_("Password expires"))
     created_by = models.CharField(
         max_length=30, default="", blank=True, verbose_name=_("Created by")
     )
@@ -169,7 +171,6 @@ class User(
         queryset = cls.objects.all()
         if not current_org.is_root():
             queryset = current_org.get_members()
-        queryset = queryset.exclude(is_service_account=True)
         return queryset
     
 
@@ -200,6 +201,9 @@ class User(
 
     @property
     def is_expired(self):
+        # Conta sem expiração não expira
+        if not self.expire_account:
+            return False
         if self.date_expired and self.date_expired < timezone.now():
             return True
         else:
@@ -214,12 +218,18 @@ class User(
 
     @property
     def expired_remain_days(self):
+        # Sem expiração de conta ou sem data: retorna None
+        if not self.expire_account or not self.date_expired:
+            return None
         date_remain = self.date_expired - timezone.now()
         return date_remain.days
 
     @property
     def will_expired(self):
-        if 0 <= self.expired_remain_days <= self.DATE_EXPIRED_WARNING_DAYS:
+        remain_days = self.expired_remain_days
+        if remain_days is None:
+            return False
+        if 0 <= remain_days <= self.DATE_EXPIRED_WARNING_DAYS:
             return True
         else:
             return False

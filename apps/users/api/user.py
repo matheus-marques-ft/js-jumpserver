@@ -15,7 +15,7 @@ from orgs.utils import current_org, tmp_to_root_org
 from rbac.models import Role, RoleBinding
 from rbac.permissions import RBACPermission
 from users.utils import LoginBlockUtil, MFABlockUtils
-from .mixins import UserQuerysetMixin
+from .mixins import UserQuerysetMixin, EditableUserQuerysetMixin
 from .. import serializers
 from ..exceptions import UnableToDeleteAllUsers
 from ..filters import UserFilter
@@ -60,6 +60,8 @@ class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelV
         return True
 
     def perform_destroy(self, instance):
+        if instance.is_system_account:
+            raise PermissionDenied(_("System accounts cannot be deleted."))
         if instance.username == self.request.user.username:
             raise PermissionDenied(_("You cannot delete yourself. Please disable it instead."))
         if instance.username == 'admin':
@@ -213,7 +215,7 @@ class UserViewSet(CommonApiMixin, UserQuerysetMixin, SuggestionMixin, BulkModelV
             post_user_update.send(self.__class__, user=user)
 
 
-class UserChangePasswordApi(UserQuerysetMixin, generics.UpdateAPIView):
+class UserChangePasswordApi(EditableUserQuerysetMixin, generics.UpdateAPIView):
     serializer_class = serializers.ChangeUserPasswordSerializer
 
     def perform_update(self, serializer):
@@ -222,7 +224,7 @@ class UserChangePasswordApi(UserQuerysetMixin, generics.UpdateAPIView):
         user.save()
 
 
-class UserUnblockPKApi(UserQuerysetMixin, generics.UpdateAPIView):
+class UserUnblockPKApi(EditableUserQuerysetMixin, generics.UpdateAPIView):
     serializer_class = serializers.UserSerializer
 
     def perform_update(self, serializer):
@@ -232,7 +234,7 @@ class UserUnblockPKApi(UserQuerysetMixin, generics.UpdateAPIView):
         MFABlockUtils.unblock_user(username)
 
 
-class UserResetMFAApi(UserQuerysetMixin, generics.RetrieveAPIView):
+class UserResetMFAApi(EditableUserQuerysetMixin, generics.RetrieveAPIView):
     serializer_class = serializers.ResetOTPSerializer
     # Reset de MFA altera o usuario, por isso exige change_user
     rbac_perms = (

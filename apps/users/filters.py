@@ -81,13 +81,16 @@ class UserFilter(BaseFilterSet):
         admins = User.get_super_and_org_admins()
         interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME_ADMIN
         admins_date_expired = now - timezone.timedelta(days=int(interval))
+        # Senha sem expiração não entra na lista de expiradas
         admins_q = Q(**{f'{key}__{operator}': admins_date_expired})
+        admins_q = (Q(expire_password=True) & admins_q) if value else (Q(expire_password=False) | admins_q)
         admins_ids = admins.filter(admins_q).values_list('id', flat=True)
 
         users = User.get_org_users(exclude_admins=True)
         interval = settings.SECURITY_PASSWORD_EXPIRATION_TIME
         users_date_expired = now - timezone.timedelta(days=int(interval))
         users_q = Q(**{f'{key}__{operator}': users_date_expired})
+        users_q = (Q(expire_password=True) & users_q) if value else (Q(expire_password=False) | users_q)
         users_ids = users.filter(users_q).values_list('id', flat=True)
 
         q = Q(id__in=admins_ids) | Q(id__in=users_ids) | Q(**{f'{key}__isnull': True})
@@ -109,7 +112,7 @@ class UserFilter(BaseFilterSet):
         if value:
             queryset = self.filter_is_expired(queryset, name, False).filter(is_active=True)
         else:
-            q = Q(date_expired__lt=timezone.now()) | Q(is_active=False)
+            q = (Q(expire_account=True) & Q(date_expired__lt=timezone.now())) | Q(is_active=False)
             queryset = queryset.filter(q)
         return queryset
 
@@ -117,9 +120,9 @@ class UserFilter(BaseFilterSet):
     def filter_is_expired(queryset, name, value):
         now = timezone.now()
         if value:
-            queryset = queryset.filter(date_expired__lt=now)
+            queryset = queryset.filter(expire_account=True, date_expired__lt=now)
         else:
-            queryset = queryset.filter(date_expired__gte=now)
+            queryset = queryset.filter(Q(expire_account=False) | Q(date_expired__gte=now))
         return queryset
 
     @staticmethod

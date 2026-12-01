@@ -12404,6 +12404,18 @@ msgstr "Email lookup"
 msgid "Is service account"
 msgstr "Is service account"
 
+#: users/serializers/user.py
+msgid "Account expires"
+msgstr "Account expires"
+
+#: users/serializers/user.py
+msgid "Password expires"
+msgstr "Password expires"
+
+#: users/serializers/user.py
+msgid "Service access key"
+msgstr "Service access key"
+
 #: users/models/user/__init__.py:84
 msgid "Avatar"
 msgstr "Avatar"
@@ -14057,3 +14069,15 @@ msgstr "Has MFA secret"
 
 #~ msgid "Automation ID"
 #~ msgstr "Automation ID"
+
+#: users/serializers/user.py
+msgid "System account"
+msgstr "System account"
+
+#: users/serializers/user.py
+msgid "System accounts cannot be modified."
+msgstr "System accounts cannot be modified."
+
+#: users/serializers/user.py
+msgid "System accounts cannot be deleted."
+msgstr "System accounts cannot be deleted."

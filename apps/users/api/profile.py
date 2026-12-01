@@ -9,7 +9,7 @@ from orgs.utils import tmp_to_root_org
 from users.notifications import (
     ResetPasswordMsg, ResetPasswordSuccessMsg, ResetSSHKeyMsg,
 )
-from .mixins import UserQuerysetMixin
+from .mixins import EditableUserQuerysetMixin
 from .. import serializers
 from ..models import User
 
@@ -20,7 +20,7 @@ __all__ = [
 ]
 
 
-class UserResetPasswordApi(UserQuerysetMixin, generics.UpdateAPIView):
+class UserResetPasswordApi(EditableUserQuerysetMixin, generics.UpdateAPIView):
     queryset = User.objects.all()
     serializer_class = serializers.UserSerializer
 
@@ -29,7 +29,7 @@ class UserResetPasswordApi(UserQuerysetMixin, generics.UpdateAPIView):
         ResetPasswordMsg(user).publish_async()
 
 
-class UserResetPKApi(UserQuerysetMixin, generics.UpdateAPIView):
+class UserResetPKApi(EditableUserQuerysetMixin, generics.UpdateAPIView):
     serializer_class = serializers.UserSerializer
 
     def perform_update(self, serializer):

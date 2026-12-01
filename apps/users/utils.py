@@ -297,6 +297,10 @@ def map_attributes(default_profile, profile, attributes):
 
 def get_current_org_members():
     from orgs.utils import current_org
+    from users.models import User
+    # No org raiz, get_members() oculta contas de serviço; aqui elas precisam poder entrar em grupos
+    if current_org.is_root():
+        return User.objects.all()
     return current_org.get_members()
 
 

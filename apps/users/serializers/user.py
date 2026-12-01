@@ -5,6 +5,7 @@ from functools import partial
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from common.serializers import ResourceLabelsMixin, CommonBulkModelSerializer
 from common.serializers.fields import (
@@ -34,6 +35,12 @@ __all__ = [
 ]
 
 logger = get_logger(__file__)
+
+# Actions que retornam service_access_key
+SERVICE_KEY_WRITE_ACTIONS = (
+    "create", "update", "partial_update",
+    "bulk_create", "bulk_update", "partial_bulk_update",
+)
 
 
 def default_system_roles():
@@ -163,6 +170,19 @@ class UserSerializer(
         allow_null=True,
         label=_("Phone"),
     )
+    is_system_account = serializers.BooleanField(
+        read_only=True, label=_("System account")
+    )
+    expire_account = serializers.BooleanField(
+        required=False, label=_("Account expires")
+    )
+    expire_password = serializers.BooleanField(
+        required=False, label=_("Password expires")
+    )
+    # Só na resposta de criação/atualização de conta de serviço
+    service_access_key = serializers.SerializerMethodField(
+        label=_("Service access key")
+    )
     custom_m2m_fields = {
         "system_roles": [BuiltinRole.system_user],
         "org_roles": [BuiltinRole.org_user],
@@ -199,6 +219,7 @@ class UserSerializer(
             "is_valid", "is_expired", "is_active",  # Boolean fields
             "is_otp_secret_key_bound", "can_public_key_auth", "can_ukey_auth",
             "mfa_enabled", "need_update_password", "is_face_code_set",
+            "expire_account", "expire_password", "is_system_account",
         ]
         # Includes less commonly used fields, may be absent
         fields_verbose = (
@@ -217,7 +238,7 @@ class UserSerializer(
         # Many-to-many fields
         fields_m2m = ["groups", "system_roles", "org_roles", "orgs_roles", "labels"]
         # Fields defined on the serializer
-        fields_custom = ["login_blocked", "password_strategy"]
+        fields_custom = ["login_blocked", "password_strategy", "service_access_key"]
         fields = fields_verbose + fields_fk + fields_m2m + fields_custom
         fields_unexport = ["avatar_url", "is_service_account"]
 
@@ -282,6 +303,7 @@ class UserSerializer(
     def get_fields(self):
         fields = super().get_fields()
         self.pop_fields_if_need(fields)
+        self.pop_service_access_key_if_need(fields)
         return fields
 
     def pop_fields_if_need(self, fields):
@@ -289,6 +311,13 @@ class UserSerializer(
         if not current_org.is_root():
             for f in self.Meta.fields_only_root_org:
                 fields.pop(f, None)
+
+    def pop_service_access_key_if_need(self, fields):
+        # secret só nas respostas de escrita
+        view = self.context.get("view")
+        action = getattr(view, "action", None)
+        if action not in SERVICE_KEY_WRITE_ACTIONS:
+            fields.pop("service_access_key", None)
 
     def update_source_choices(self):
         source = self.fields.get("source")
@@ -352,8 +381,51 @@ class UserSerializer(
             attrs.pop(field, None)
         return attrs
 
+    def current_user_instance(self):
+        # Em bulk update o instance pode ser queryset: só vale instância de User
+        return isinstance(self.instance, User)
+
+    def is_service_account_after(self, attrs):
+        if "is_service_account" in attrs:
+            return bool(attrs["is_service_account"])
+        return bool(self.current_user_instance() and self.instance.is_service_account)
+
+    def apply_service_account_rules(self, attrs):
+        if not self.is_service_account_after(attrs):
+            return attrs
+        # Conta de serviço força MFA desligado
+        attrs["mfa_level"] = 0
+        # Ao criar ou virar conta de serviço: padrão não expira e sem e-mail de boas-vindas
+        switching = not self.current_user_instance() or not self.instance.is_service_account
+        if switching:
+            attrs.setdefault("expire_account", False)
+            attrs.setdefault("expire_password", False)
+            attrs["password_strategy"] = None
+        return attrs
+
+    @staticmethod
+    def post_save_service_account(instance, validated_data, created, was_service):
+        if not instance.is_service_account:
+            return
+        # Conta de serviço sem senha: define senha inutilizável
+        if created and not validated_data.get("password_raw"):
+            instance.set_unusable_password()
+            instance.save(update_fields=["password"])
+        if was_service or instance.access_keys.exists():
+            return
+        # secret só existe nesta resposta, preso ao objeto em memória
+        instance._service_access_key = instance.create_access_key()
+
+    @staticmethod
+    def get_service_access_key(obj):
+        access_key = getattr(obj, "_service_access_key", None)
+        if access_key is None:
+            return None
+        return {"id": str(access_key.id), "secret": access_key.secret}
+
     def validate(self, attrs):
         attrs = self.check_disallow_self_update_fields(attrs)
+        attrs = self.apply_service_account_rules(attrs)
         attrs = self.change_password_to_raw(attrs)
         attrs = self.clean_auth_fields(attrs)
         attrs = self.clean_ukey_fields(attrs)
@@ -382,12 +454,19 @@ class UserSerializer(
         return instance
 
     def update(self, instance, validated_data):
+        # Cobre update, partial e bulk: contas de sistema (componentes) não são alteradas
+        if instance.is_system_account:
+            raise PermissionDenied(_("System accounts cannot be modified."))
+        was_service = instance.is_service_account
         save_handler = partial(super().update, instance)
         instance = self.save_and_set_custom_m2m_fields(
             validated_data, save_handler, created=False
         )
         if validated_data.get('public_key'):
             post_user_change_password.send(instance.__class__, user=instance)
+        self.post_save_service_account(
+            instance, validated_data, created=False, was_service=was_service
+        )
         return instance
 
     def create(self, validated_data):
@@ -397,6 +476,9 @@ class UserSerializer(
         )
         if validated_data.get('public_key'):
             post_user_change_password.send(instance.__class__, user=instance)
+        self.post_save_service_account(
+            instance, validated_data, created=True, was_service=False
+        )
         return instance
 
     @classmethod

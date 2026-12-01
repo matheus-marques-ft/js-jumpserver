@@ -30,7 +30,8 @@ logger = get_logger(__file__)
     )
 )
 def check_password_expired():
-    users = User.get_nature_users().filter(source=User.Source.local)
+    # Ignora usuários com senha sem expiração
+    users = User.get_nature_users().filter(source=User.Source.local, expire_password=True)
     for user in users:
         if not user.is_valid:
             continue
@@ -72,8 +73,9 @@ def check_password_expired_periodic():
 )
 def check_user_expired():
     date_expired_lt = timezone.now() + timezone.timedelta(days=User.DATE_EXPIRED_WARNING_DAYS)
+    # Ignora usuários com conta sem expiração
     users = User.get_nature_users() \
-        .filter(source=User.Source.local) \
+        .filter(source=User.Source.local, expire_account=True) \
         .filter(date_expired__lt=date_expired_lt)
 
     for user in users:
@@ -135,6 +137,7 @@ def check_unused_users():
     users = User.objects \
         .filter(date_joined__lt=t) \
         .filter(is_active=True) \
+        .filter(expire_account=True) \
         .filter(last_login_q) \
         .filter(api_key_q) \
         .exclude(username='admin')

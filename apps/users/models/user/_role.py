@@ -337,6 +337,18 @@ class RoleMixin:
         pass
 
     service_account_email_suffix = "@local.domain"
+    # Contas de serviço criadas pelo sistema (componentes) levam este created_by e ficam protegidas
+    SYSTEM_ACCOUNT_CREATED_BY = "System"
+
+    @property
+    def is_system_account(self):
+        return bool(self.is_service_account and self.created_by == self.SYSTEM_ACCOUNT_CREATED_BY)
+
+    @classmethod
+    def exclude_system_accounts(cls, queryset):
+        return queryset.exclude(
+            is_service_account=True, created_by=cls.SYSTEM_ACCOUNT_CREATED_BY
+        )
 
     @classmethod
     def create_service_account(cls, name, email, comment):
@@ -346,7 +358,7 @@ class RoleMixin:
             email=email,
             comment=comment,
             is_first_login=False,
-            created_by="System",
+            created_by=cls.SYSTEM_ACCOUNT_CREATED_BY,
             is_service_account=True,
         )
         access_key = app.create_access_key()

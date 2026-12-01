@@ -6,6 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from orgs.mixins.api import OrgBulkModelViewSet
+from orgs.utils import current_org
 from ..models import UserGroup, User
 from ..serializers import UserGroupSerializer, UserGroupListSerializer
 
@@ -27,6 +28,8 @@ class UserGroupViewSet(OrgBulkModelViewSet):
     @action(methods=['post'], detail=True, url_path='add-all-users')
     def add_all_users(self, _):
         instance = self.get_object()
-        users = User.get_org_users().exclude(groups__id=instance.id)
+        # Inclui contas de serviço, que recebem acesso por grupo como usuários nominais
+        users = User.objects.all() if current_org.is_root() else current_org.get_members()
+        users = users.exclude(groups__id=instance.id)
         instance.users.add(*users)
         return Response(status=status.HTTP_200_OK)
